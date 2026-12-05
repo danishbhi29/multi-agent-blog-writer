@@ -12,4 +12,5 @@ class State(TypedDict):
     draft: str       # Writer ka blog
     feedback: str    # Reviewer ki raaye (khali = koi issue nahi)
     approved: bool   # Reviewer ne manzoor kiya?
+    human_approved: bool  # Human ne manzoor kiya?
     revisions: int   # Writer kitni baar likh chuka  Counter jo har writer run par +1 hota hai.
