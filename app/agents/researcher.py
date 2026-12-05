@@ -1,4 +1,4 @@
-"""Researcher agent node: searches the web for topic facts and sources."""
+"""Parallel researcher agent factory and angle-specific researcher nodes."""
 
 from langchain.agents import create_agent
 
@@ -7,29 +7,47 @@ from app.prompts import build_researcher_user_prompt, get_researcher_system_prom
 from app.state import State
 from app.tools import TOOLS
 
-research_agent = create_agent(
-    model=llm,
-    tools=TOOLS,
-    system_prompt=get_researcher_system_prompt(),
-)
 
-
-def researcher(state: State):
-    """Run web research on the topic and log each search query executed."""
-    result = research_agent.invoke(
-        {
-            "messages": [
-                {
-                    "role": "user",
-                    "content": build_researcher_user_prompt(state["topic"]),
-                }
-            ]
-        }
+def make_researcher(angle_name: str, system_prompt: str):
+    """Factory that builds a tool-calling researcher node for a single angle."""
+    agent = create_agent(
+        model=llm,
+        tools=TOOLS,
+        system_prompt=system_prompt,
     )
 
-    # Dikhao ke agent ne kya kya search kiya (ye uska apna faisla tha)
-    for msg in result["messages"]:
-        for call in getattr(msg, "tool_calls", None) or []:
-            print(f"   [search] {call['args'].get('query')}")
+    def researcher_node(state: State):
+        """Run web research for this angle and append its note to research_notes."""
+        try:
+            result = agent.invoke(
+                {
+                    "messages": [
+                        {
+                            "role": "user",
+                            "content": build_researcher_user_prompt(state["topic"]),
+                        }
+                    ]
+                }
+            )
+            for msg in result["messages"]:
+                for call in getattr(msg, "tool_calls", None) or []:
+                    print(f"   [search][{angle_name}] {call['args'].get('query')}")
+            final_text = result["messages"][-1].content
+            return {"research_notes": [f"## {angle_name}\n{final_text}"]}
+        except Exception as e:
+            return {
+                "research_notes": [
+                    f"## {angle_name}\n(research failed: {type(e).__name__})"
+                ]
+            }
 
-    return {"research": result["messages"][-1].content}
+    return researcher_node
+
+
+news_researcher = make_researcher("news", get_researcher_system_prompt("news"))
+technical_researcher = make_researcher(
+    "technical", get_researcher_system_prompt("technical")
+)
+examples_researcher = make_researcher(
+    "examples", get_researcher_system_prompt("examples")
+)

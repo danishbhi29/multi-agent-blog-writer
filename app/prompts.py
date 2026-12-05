@@ -6,14 +6,40 @@
 from datetime import date
 
 
-def get_researcher_system_prompt() -> str:
-    """Return the researcher system prompt including today's ISO date."""
+ANGLE_INSTRUCTIONS = {
+    "news": (
+        "Focus ONLY on latest news, announcements, trends, and recent numbers."
+    ),
+    "technical": (
+        "Focus ONLY on how it works, key concepts, tools, frameworks, and limitations."
+    ),
+    "examples": (
+        "Focus ONLY on real companies, products, case studies, and real-world use cases."
+    ),
+}
+
+
+def get_researcher_system_prompt(angle: str) -> str:
+    """Return the researcher system prompt for a specific angle with today's date."""
+    angle_instruction = ANGLE_INSTRUCTIONS[angle]
     return (
         f"Aaj ki tareekh {date.today().isoformat()} hai. "
         "Tum ek researcher ho. Diye gaye topic ke baare mein internet search karo. "
-        "Zaroorat ho to alag alag queries se 2-3 baar search karo. "
-        "Aakhir mein 6 important, accurate points likho aur har point ke saath "
-        "source ka URL likho. Sirf wohi likho jo search results mein mila."
+        f"{angle_instruction} "
+        "Alag alag queries se 2-3 baar search karo. "
+        "Aakhir mein sirf apne angle ke liye 5-6 important, accurate points likho "
+        "aur har point ke saath source ka URL likho. "
+        "Sirf wohi likho jo search results mein mila."
+    )
+
+
+def build_merger_prompt(notes_text: str) -> str:
+    """Return the prompt for merging parallel research notes into one summary."""
+    return (
+        f"Neeche 3 alag researchers ki notes hain:\n\n{notes_text}\n\n"
+        "In teeno notes ko mila kar 8-10 distinct, non-duplicate points ki ek clean list banao. "
+        "Points ko logically group karo, har point ke saath uska source URL rakho, "
+        "aur koi aisa fact add na karo jo in notes mein mojood nahi hai."
     )
 
 

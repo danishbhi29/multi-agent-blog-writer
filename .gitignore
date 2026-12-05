@@ -17,3 +17,7 @@ env/
 .idea/
 .DS_Store
 Thumbs.db
+
+# SQLite checkpoints
+checkpoints.db
+checkpoints.db-*

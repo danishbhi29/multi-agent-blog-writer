@@ -13,6 +13,7 @@ def get_llm() -> ChatOpenAI:
         base_url=BASE_URL,
         temperature=TEMPERATURE,
         timeout=TIMEOUT,
+        max_retries=3,
     )
 
 

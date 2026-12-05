@@ -11,6 +11,7 @@ MODEL_NAME = "subq-savant-1.4"
 BASE_URL = "https://api.subq.ai/v1"
 MAX_REVISIONS = 2  # Reviewer kitni baar dobara likhwa sakta hai
 OUTPUT_FILE = "blog_output.md"
+CHECKPOINT_DB = "checkpoints.db"
 TEMPERATURE = 1
 TIMEOUT = 90
 

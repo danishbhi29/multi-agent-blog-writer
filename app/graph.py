@@ -1,13 +1,20 @@
 """LangGraph wiring for the researcher -> writer -> reviewer workflow.ider ham gaph banaty hn"""
 
-from langgraph.checkpoint.memory import InMemorySaver
+import sqlite3
+
+from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 
 from app.agents.human_review import human_review
-from app.agents.researcher import researcher
+from app.agents.merger import merger
+from app.agents.researcher import (
+    examples_researcher,
+    news_researcher,
+    technical_researcher,
+)
 from app.agents.reviewer import reviewer
 from app.agents.writer import writer
-from app.config import MAX_REVISIONS
+from app.config import CHECKPOINT_DB, MAX_REVISIONS
 from app.state import State
 
 
@@ -25,16 +32,32 @@ def route_after_human(state: State):
     return "writer"
 
 
+conn = sqlite3.connect(CHECKPOINT_DB, check_same_thread=False)
+checkpointer = SqliteSaver(conn)
+
+
 def build_graph():
     """Build and compile the multi-agent blog writer graph."""
     builder = StateGraph(State)
-    builder.add_node("researcher", researcher)
+    builder.add_node("news_researcher", news_researcher)
+    builder.add_node("technical_researcher", technical_researcher)
+    builder.add_node("examples_researcher", examples_researcher)
+    builder.add_node("merger", merger)
     builder.add_node("writer", writer)
     builder.add_node("reviewer", reviewer)
     builder.add_node("human_review", human_review)
 
-    builder.add_edge(START, "researcher")
-    builder.add_edge("researcher", "writer")
+    # Fan-out: run all 3 researchers in parallel from START.
+    builder.add_edge(START, "news_researcher")
+    builder.add_edge(START, "technical_researcher")
+    builder.add_edge(START, "examples_researcher")
+
+    # Fan-in: wait for all 3 researchers to finish before running merger once.
+    builder.add_edge(
+        ["news_researcher", "technical_researcher", "examples_researcher"],
+        "merger",
+    )
+    builder.add_edge("merger", "writer")
     builder.add_edge("writer", "reviewer")
     builder.add_conditional_edges(
         "reviewer", route_after_review, ["writer", "human_review"]
@@ -43,7 +66,7 @@ def build_graph():
         "human_review", route_after_human, ["writer", END]
     )
 
-    return builder.compile(checkpointer=InMemorySaver())
+    return builder.compile(checkpointer=checkpointer)
 
 
 graph = build_graph()
