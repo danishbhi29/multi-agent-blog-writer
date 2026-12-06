@@ -17,3 +17,4 @@ class State(TypedDict):
     approved: bool   # Reviewer ne manzoor kiya?
     human_approved: bool  # Human ne manzoor kiya?
     revisions: int   # Writer kitni baar likh chuka  Counter jo har writer run par +1 hota hai.
+    timings: Annotated[dict[str, float], operator.or_]

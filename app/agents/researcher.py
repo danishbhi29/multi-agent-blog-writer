@@ -1,7 +1,9 @@
 """Parallel researcher agent factory and angle-specific researcher nodes."""
 
 from langchain.agents import create_agent
+from langgraph.errors import GraphRecursionError
 
+from app.config import RESEARCHER_RECURSION_LIMIT
 from app.llm import llm
 from app.prompts import build_researcher_user_prompt, get_researcher_system_prompt
 from app.state import State
@@ -27,13 +29,20 @@ def make_researcher(angle_name: str, system_prompt: str):
                             "content": build_researcher_user_prompt(state["topic"]),
                         }
                     ]
-                }
+                },
+                config={"recursion_limit": RESEARCHER_RECURSION_LIMIT},
             )
             for msg in result["messages"]:
                 for call in getattr(msg, "tool_calls", None) or []:
                     print(f"   [search][{angle_name}] {call['args'].get('query')}")
             final_text = result["messages"][-1].content
             return {"research_notes": [f"## {angle_name}\n{final_text}"]}
+        except GraphRecursionError:
+            return {
+                "research_notes": [
+                    f"## {angle_name}\n(research incomplete)"
+                ]
+            }
         except Exception as e:
             return {
                 "research_notes": [

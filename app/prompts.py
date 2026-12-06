@@ -26,7 +26,7 @@ def get_researcher_system_prompt(angle: str) -> str:
         f"Aaj ki tareekh {date.today().isoformat()} hai. "
         "Tum ek researcher ho. Diye gaye topic ke baare mein internet search karo. "
         f"{angle_instruction} "
-        "Alag alag queries se 2-3 baar search karo. "
+        "Do at most 2 searches in total. Never repeat a query. Then answer. "
         "Aakhir mein sirf apne angle ke liye 5-6 important, accurate points likho "
         "aur har point ke saath source ka URL likho. "
         "Sirf wohi likho jo search results mein mila."

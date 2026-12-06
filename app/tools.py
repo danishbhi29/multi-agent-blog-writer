@@ -2,5 +2,10 @@
 
 from langchain_tavily import TavilySearch
 
-search_tool = TavilySearch(max_results=5)
+from app.config import TAVILY_MAX_RESULTS, TAVILY_SEARCH_DEPTH
+
+search_tool = TavilySearch(
+    max_results=TAVILY_MAX_RESULTS,
+    search_depth=TAVILY_SEARCH_DEPTH,
+)
 TOOLS = [search_tool]

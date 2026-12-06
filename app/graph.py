@@ -16,6 +16,7 @@ from app.agents.reviewer import reviewer
 from app.agents.writer import writer
 from app.config import CHECKPOINT_DB, MAX_REVISIONS
 from app.state import State
+from app.timing import timed_node
 
 
 def route_after_review(state: State):
@@ -39,12 +40,12 @@ checkpointer = SqliteSaver(conn)
 def build_graph():
     """Build and compile the multi-agent blog writer graph."""
     builder = StateGraph(State)
-    builder.add_node("news_researcher", news_researcher)
-    builder.add_node("technical_researcher", technical_researcher)
-    builder.add_node("examples_researcher", examples_researcher)
-    builder.add_node("merger", merger)
-    builder.add_node("writer", writer)
-    builder.add_node("reviewer", reviewer)
+    builder.add_node("news_researcher", timed_node("news_researcher", news_researcher))
+    builder.add_node("technical_researcher", timed_node("technical_researcher", technical_researcher))
+    builder.add_node("examples_researcher", timed_node("examples_researcher", examples_researcher))
+    builder.add_node("merger", timed_node("merger", merger))
+    builder.add_node("writer", timed_node("writer", writer))
+    builder.add_node("reviewer", timed_node("reviewer", reviewer))
     builder.add_node("human_review", human_review)
 
     # Fan-out: run all 3 researchers in parallel from START.

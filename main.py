@@ -1,34 +1,20 @@
 """Entry point for running the multi-agent blog writer CLI."""
 
-from uuid import uuid4
+import time
+from typing import Any
 
-from langgraph.types import Command
-
-from app.config import OUTPUT_FILE
-from app.graph import checkpointer, graph
-
-
-def get_unfinished_threads():
-    """Return a list of (thread_id, topic, pending_nodes) for unfinished runs."""
-    seen = set()
-    thread_ids = []
-    # Collect thread IDs first before calling graph.get_state() to avoid SqliteSaver lock contention.
-    for item in checkpointer.list(None):
-        tid = item.config.get("configurable", {}).get("thread_id")
-        if tid and tid not in seen:
-            seen.add(tid)
-            thread_ids.append(tid)
-
-    unfinished = []
-    for tid in thread_ids:
-        state = graph.get_state({"configurable": {"thread_id": tid}})
-        if state.next:
-            topic = state.values.get("topic", "(unknown topic)")
-            unfinished.append((tid, topic, state.next))
-    return unfinished
+from app.config import OUTPUT_FILE, REVIEWER_NODE
+from app.service import (
+    initial_state,
+    list_threads,
+    new_thread_id,
+    resume_graph,
+    run_graph,
+    save_final_draft,
+)
 
 
-def prompt_human_decision(draft: str) -> dict:
+def prompt_human_decision(draft: str) -> dict[str, Any]:
     """Display the draft and prompt the user to approve or reject with feedback."""
     print("\n" + "=" * 50)
     print(draft)
@@ -47,74 +33,84 @@ def prompt_human_decision(draft: str) -> dict:
         print("Invalid input. Sirf 'a' (approve) ya 'r' (reject) likhein.")
 
 
-def select_run_mode():
+def select_run_mode() -> str | None:
     """Let the user resume an unfinished blog or start a new one."""
-    unfinished = get_unfinished_threads()
+    unfinished = [t for t in list_threads() if t["pending"]]
     if not unfinished:
         return None
 
     print("\nUnfinished blogs:")
-    for idx, (tid, topic, pending) in enumerate(unfinished, start=1):
-        pending_str = ", ".join(pending)
-        print(f"  {idx}. [{tid}] {topic} (pending: {pending_str})")
+    for idx, thread in enumerate(unfinished, start=1):
+        pending_str = ", ".join(thread["pending"])
+        print(f"  {idx}. [{thread['thread_id']}] {thread['topic']} (pending: {pending_str})")
 
     while True:
-        choice = input("\nResume karne ke liye number likhein, ya naya blog ke liye 'n': ").strip().lower()
+        choice = input(
+            "\nResume karne ke liye number likhein, ya naya blog ke liye 'n': "
+        ).strip().lower()
         if choice == "n":
             return None
         if choice.isdigit():
             idx = int(choice)
             if 1 <= idx <= len(unfinished):
-                return unfinished[idx - 1][0]
+                return unfinished[idx - 1]["thread_id"]
         print("Invalid choice. Number ya 'n' likhein.")
 
 
-def run_workflow(initial_input, config: dict):
+def _print_node_update(node_name: str, update: dict[str, Any]) -> None:
+    """Print node completion, duration, and reviewer verdict to the terminal."""
+    duration = (update.get("timings") or {}).get(node_name)
+    dur_str = f" ({duration:.1f}s)" if duration is not None else ""
+    print(f"[{node_name}] kaam khatam{dur_str}")
+    if node_name == REVIEWER_NODE:
+        if update["approved"]:
+            print("   -> Reviewer: APPROVED")
+        else:
+            print(f"   -> Reviewer: {update['feedback']}")
+
+
+def run_workflow(initial_input: Any, thread_id: str) -> None:
     """Run or resume the graph stream, handle interrupts, and save the final draft."""
-    current_input = initial_input
+    start_t = time.perf_counter()
+    events = run_graph(initial_input, thread_id)
     while True:
-        interrupted = False
-        # stream_mode="updates": har node ke baad kya badla wo dikhata hai
-        for step in graph.stream(current_input, config, stream_mode="updates"):
-            if "__interrupt__" in step:
-                draft = step["__interrupt__"][0].value["draft"]
-                decision = prompt_human_decision(draft)
-                current_input = Command(resume=decision)
-                interrupted = True
+        final_state = None
+        for event in events:
+            if event["type"] == "node":
+                _print_node_update(event["node"], event["update"])
+            elif event["type"] == "interrupt":
+                decision = prompt_human_decision(event["draft"])
+                events = resume_graph(decision, thread_id)
                 break
-
-            for node_name, update in step.items():
-                print(f"[{node_name}] kaam khatam")
-                if node_name == "reviewer":
-                    if update["approved"]:
-                        print("   -> Reviewer: APPROVED")
-                    else:
-                        print(f"   -> Reviewer: {update['feedback']}")
-
-        if not interrupted:
+            elif event["type"] == "done":
+                final_state = event["state"]
+        else:
             break
 
-    final_state = graph.get_state(config).values
+    if final_state is None:
+        return
 
-    with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
-        f.write(final_state["draft"])
-
+    total_s = time.perf_counter() - start_t
+    save_final_draft(final_state["draft"])
     print("\n" + "=" * 50)
     print(final_state["draft"])
     print("=" * 50)
     print(
         f"\nBlog '{OUTPUT_FILE}' mein save ho gaya. Total drafts: {final_state['revisions']}"
     )
+    print("\nTimings:")
+    for node_name, secs in (final_state.get("timings") or {}).items():
+        print(f"  {node_name}: {secs:.2f}s")
+    print(f"  TOTAL: {total_s:.2f}s")
 
 
-def main():
+def main() -> None:
     """Start a new blog or resume an unfinished one from SQLite checkpoints."""
     resume_tid = select_run_mode()
 
     if resume_tid:
         print(f"\nResuming thread [{resume_tid}]...")
-        config = {"configurable": {"thread_id": resume_tid}}
-        run_workflow(None, config)
+        run_workflow(None, resume_tid)
         return
 
     topic = input("Blog ka topic kya hai? ").strip()
@@ -122,18 +118,8 @@ def main():
         print("Topic khali hai.")
         return
 
-    config = {"configurable": {"thread_id": uuid4().hex[:8]}}
-    initial_state = {
-        "topic": topic,
-        "research_notes": [],
-        "research": "",
-        "draft": "",
-        "feedback": "",
-        "approved": False,
-        "human_approved": False,
-        "revisions": 0,
-    }
-    run_workflow(initial_state, config)
+    thread_id = new_thread_id()
+    run_workflow(initial_state(topic), thread_id)
 
 
 if __name__ == "__main__":

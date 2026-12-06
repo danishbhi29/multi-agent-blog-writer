@@ -9,11 +9,22 @@ load_dotenv()
 
 MODEL_NAME = "subq-savant-1.4"
 BASE_URL = "https://api.subq.ai/v1"
-MAX_REVISIONS = 2  # Reviewer kitni baar dobara likhwa sakta hai
+MAX_REVISIONS = 1  # Reviewer kitni baar dobara likhwa sakta hai
 OUTPUT_FILE = "blog_output.md"
 CHECKPOINT_DB = "checkpoints.db"
 TEMPERATURE = 1
-TIMEOUT = 90
+TIMEOUT = 150
+MAX_RETRIES = 1
+TAVILY_MAX_RESULTS = 3
+TAVILY_SEARCH_DEPTH = "basic"
+RESEARCHER_RECURSION_LIMIT = 10
+MERGER_NOTE_MAX_CHARS = 6000
+PAGE_TITLE = "Multi-Agent Blog Writer"
+REVIEWER_NODE = "reviewer"
+HUMAN_REVIEW_NODE = "human_review"
+DOWNLOAD_FILE_NAME = "blog.md"
+TIMING_LOG_FILE = "timing.log"
+SLOW_LLM_THRESHOLD_S = 20.0
 
 SUBQ_API_KEY = os.getenv("SUBQ_API_KEY")
 if not SUBQ_API_KEY:

@@ -21,3 +21,9 @@ Thumbs.db
 # SQLite checkpoints
 checkpoints.db
 checkpoints.db-*
+
+# Streamlit secrets
+.streamlit/secrets.toml
+
+# Timing logs
+timing.log
