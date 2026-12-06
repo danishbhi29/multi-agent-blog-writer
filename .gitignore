@@ -1,6 +1,7 @@
 # Secrets (kabhi GitHub pe nahi jani chahiye)
 .env
 .env.*
+!.env.example
 
 # Python
 __pycache__/

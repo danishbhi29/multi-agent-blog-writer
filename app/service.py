@@ -121,3 +121,11 @@ def save_final_draft(draft: str) -> None:
     """Write the final approved blog draft to OUTPUT_FILE."""
     with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
         f.write(draft)
+
+
+def delete_thread(
+    thread_id: str,
+    checkpointer_obj: Any = default_checkpointer,
+) -> None:
+    """Delete all checkpoint data for a thread from the SQLite checkpointer."""
+    checkpointer_obj.delete_thread(thread_id)

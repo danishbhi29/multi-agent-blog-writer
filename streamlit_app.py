@@ -7,6 +7,7 @@ import streamlit as st
 
 from app.config import DOWNLOAD_FILE_NAME, PAGE_TITLE, REVIEWER_NODE
 from app.service import (
+    delete_thread,
     get_thread_state,
     initial_state,
     list_threads,
@@ -35,6 +36,7 @@ def init_session_state() -> None:
         "draft": "",
         "final_state": None,
         "progress_log": [],
+        "pending_delete": None,
     }
     for key, value in defaults.items():
         if key not in st.session_state:
@@ -48,6 +50,7 @@ def reset_session() -> None:
     st.session_state.draft = ""
     st.session_state.final_state = None
     st.session_state.progress_log = []
+    st.session_state.pending_delete = None
 
 
 def _format_node_event(
@@ -88,6 +91,56 @@ def handle_events(events: Iterator[dict[str, Any]]) -> None:
         st.error(f"{type(e).__name__}: {e}")
 
 
+def _handle_delete_confirm(tid: str, checkpointer_obj: Any) -> None:
+    """Render Yes/No confirmation for deleting a thread."""
+    st.caption("Delete this blog?")
+    c_yes, c_no = st.columns(2)
+    if c_yes.button("Yes", key=f"confirm_yes_{tid}", use_container_width=True):
+        try:
+            delete_thread(tid, checkpointer_obj=checkpointer_obj)
+            st.session_state.pending_delete = None
+            if st.session_state.thread_id == tid:
+                reset_session()
+            st.rerun()
+        except Exception as e:
+            st.error(f"{type(e).__name__}: {e}")
+    if c_no.button("No", key=f"confirm_no_{tid}", use_container_width=True):
+        st.session_state.pending_delete = None
+        st.rerun()
+
+
+def render_thread_row(
+    thread: dict[str, Any],
+    graph_obj: Any,
+    checkpointer_obj: Any,
+    is_unfinished: bool,
+) -> None:
+    """Render a single sidebar thread row with open/resume and delete buttons."""
+    tid = thread["thread_id"]
+    label = f"{thread['topic']} ({tid})"
+    btn_text = f"Resume: {label}" if is_unfinished else label
+    btn_key = f"resume_{tid}" if is_unfinished else f"view_{tid}"
+
+    col_open, col_del = st.columns([5, 1])
+    if col_open.button(btn_text, key=btn_key, use_container_width=True):
+        if is_unfinished:
+            st.session_state.thread_id = tid
+            st.session_state.progress_log = []
+            handle_events(run_graph(None, tid, graph_obj=graph_obj))
+        else:
+            state_values = get_thread_state(tid, graph_obj=graph_obj)
+            st.session_state.thread_id = tid
+            st.session_state.final_state = state_values
+            st.session_state.draft = state_values.get("draft", "")
+            st.session_state.phase = "done"
+            st.rerun()
+    if col_del.button("🗑", key=f"del_{tid}", help="Delete blog"):
+        st.session_state.pending_delete = tid
+        st.rerun()
+    if st.session_state.pending_delete == tid:
+        _handle_delete_confirm(tid, checkpointer_obj)
+
+
 def render_sidebar(graph_obj: Any, checkpointer_obj: Any) -> None:
     """Render sidebar with New blog button, unfinished, and finished blogs."""
     with st.sidebar:
@@ -103,24 +156,13 @@ def render_sidebar(graph_obj: Any, checkpointer_obj: Any) -> None:
         if not unfinished:
             st.caption("No unfinished blogs.")
         for t in unfinished:
-            label = f"{t['topic']} ({t['thread_id']})"
-            if st.button(f"Resume: {label}", key=f"resume_{t['thread_id']}"):
-                st.session_state.thread_id = t["thread_id"]
-                st.session_state.progress_log = []
-                handle_events(run_graph(None, t["thread_id"], graph_obj=graph_obj))
+            render_thread_row(t, graph_obj, checkpointer_obj, is_unfinished=True)
 
         st.subheader("Finished blogs")
         if not finished:
             st.caption("No finished blogs.")
         for t in finished:
-            label = f"{t['topic']} ({t['thread_id']})"
-            if st.button(label, key=f"view_{t['thread_id']}"):
-                state_values = get_thread_state(t["thread_id"], graph_obj=graph_obj)
-                st.session_state.thread_id = t["thread_id"]
-                st.session_state.final_state = state_values
-                st.session_state.draft = state_values.get("draft", "")
-                st.session_state.phase = "done"
-                st.rerun()
+            render_thread_row(t, graph_obj, checkpointer_obj, is_unfinished=False)
 
 
 def render_start(graph_obj: Any) -> None:
